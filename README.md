@@ -62,7 +62,7 @@ and the unique ID used in the generated helper.
 
 *   **Minimal Runtime Overhead:** Unique route names delegate directly to FastAPI; only automatically qualified duplicate names require route lookup.
 *   **IDE Autocompletion:** Never type a route name manually again. Your editor will list every available route name defined in your app.
-*   **Refactoring Safe:** Change a route name in your app, and your type checker (mypy, pyright) will flag every place usage that needs updating.
+*   **Refactoring Safe:** Change a route name in your app, and your type checker (ty, mypy) will flag every place usage that needs updating.
 *   **Multi-App Support:** Easily manage routes for projects with multiple FastAPI instances.
 
 ## Local CLI development

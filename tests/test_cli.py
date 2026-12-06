@@ -1,5 +1,8 @@
 import os
+import shutil
+import subprocess
 import sys
+from pathlib import Path
 
 from click.testing import CliRunner
 
@@ -40,12 +43,16 @@ def test_generate_routes(tmp_path):
     )
     assert "from sample_app import app" in content
     assert (
-        'def app_url_path_for(name: Literal["create_user"], **path_params) -> str: ...'
+        'def app_url_path_for(name: Literal["create_user"], **path_params: object) -> str: ...'
         in content
     )
     assert (
-        'def app_url_path_for(name: Literal["get_item"], **path_params) -> str: ...'
+        'def app_url_path_for(name: Literal["get_item"], **path_params: object) -> str: ...'
         in content
+    )
+    assert "def app_url_path_for(name: str, **path_params: object) -> str:" in content
+    assert (
+        "return str(route_context.url_path_for(route.name, **path_params))" in content
     )
 
 
@@ -74,7 +81,9 @@ def test_generate_routes_with_prefix(tmp_path):
     assert result.exit_code == 0
     content = output_file.read_text()
     assert (
-        'def my_api_url_path_for(name: Literal["create_user"], **path_params) -> str: ...'
+        'def my_api_url_path_for(\n    name: Literal["create_user"], **path_params: object\n) -> str: ...'
+        in content
+        or 'def my_api_url_path_for(name: Literal["create_user"], **path_params: object) -> str: ...'
         in content
     )
 
@@ -113,7 +122,70 @@ def test_generate_routes_custom_directory(tmp_path):
     assert expected_output.exists()
 
     content = expected_output.read_text()
+    assert "@overload" not in content
     assert (
-        'def app_url_path_for(name: Literal["test_route"], **path_params) -> str: ...'
+        'def app_url_path_for(name: Literal["test_route"], **path_params: object) -> str:'
         in content
     )
+
+
+def _assert_passes_strict_ty(generated_file: Path, extra_search_path: Path) -> None:
+    ty_path = shutil.which("ty")
+    assert ty_path is not None
+    result = subprocess.run(
+        [
+            ty_path,
+            "check",
+            "--error",
+            "all",
+            "--extra-search-path",
+            str(extra_search_path),
+            str(generated_file),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_generated_routes_pass_strict_ty(tmp_path: Path) -> None:
+    runner = CliRunner()
+    tests_dir = Path(__file__).parent
+
+    # Multi-route app with overloads
+    multi_output = tmp_path / "routes_multi.py"
+    result = runner.invoke(
+        main,
+        [
+            "--app-module",
+            "sample_app:app",
+            "--output",
+            str(multi_output),
+            "--directory",
+            str(tests_dir),
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    _assert_passes_strict_ty(multi_output, tests_dir)
+
+    # Single-route app (no single-overload diagnostic)
+    single_dir = tmp_path / "single"
+    single_dir.mkdir()
+    (single_dir / "single_app.py").write_text(
+        "from fastapi import FastAPI\napp = FastAPI()\n@app.get('/ping', name='ping')\ndef ping() -> dict[str, bool]:\n    return {'ok': True}\n"
+    )
+    single_output = single_dir / "routes_single.py"
+    result = runner.invoke(
+        main,
+        [
+            "--app-module",
+            "single_app:app",
+            "--output",
+            single_output.name,
+            "--directory",
+            str(single_dir),
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    _assert_passes_strict_ty(single_output, single_dir)

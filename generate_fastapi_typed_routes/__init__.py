@@ -22,8 +22,13 @@ MODULE_TEMPLATE = '''\
 """
 Auto-generated typed url_path_for functions for FastAPI apps.
 """
-
-from typing import overload, Literal
+{% set needs_literal = apps | map(attribute='routes') | map('length') | select('ge', 1) | list | length > 0 %}
+{% set needs_overload = apps | map(attribute='routes') | map('length') | select('gt', 1) | list | length > 0 %}
+{% if needs_literal and needs_overload %}
+from typing import Literal, overload
+{% elif needs_literal %}
+from typing import Literal
+{% endif %}
 from fastapi.routing import APIRoute, iter_route_contexts
 from starlette.routing import NoMatchFound
 {% for app_info in apps %}
@@ -32,18 +37,20 @@ from {{ app_info.import_path }} import {{ app_info.name }}
 
 {% for app_info in apps %}
 # Routes for {{ app_info.name }}
+{% if app_info.routes | length > 1 %}
 {% for route in app_info.routes %}
 @overload
-def {{ app_info.prefix }}_url_path_for(name: Literal["{{ route.generated_name }}"], **path_params) -> str: ...
+def {{ app_info.prefix }}_url_path_for(name: Literal["{{ route.generated_name }}"], **path_params: object) -> str: ...
 {% endfor %}
+{% endif %}
 
-_{{ app_info.prefix }}_qualified_route_ids = frozenset((
+_{{ app_info.prefix }}_qualified_route_ids: frozenset[str] = frozenset((
 {% for route in app_info.routes if route.uses_unique_id %}
     "{{ route.generated_name }}",
 {% endfor %}
 ))
 
-def {{ app_info.prefix }}_url_path_for(name: str, **path_params) -> str:
+def {{ app_info.prefix }}_url_path_for(name: {% if app_info.routes | length == 1 %}Literal["{{ app_info.routes[0].generated_name }}"]{% else %}str{% endif %}, **path_params: object) -> str:
     """Type-safe wrapper around {{ app_info.name }}.url_path_for() with overloads for all routes."""
     if name in _{{ app_info.prefix }}_qualified_route_ids:
         for route_context in iter_route_contexts({{ app_info.name }}.routes):
@@ -52,7 +59,7 @@ def {{ app_info.prefix }}_url_path_for(name: str, **path_params) -> str:
                 isinstance(route, APIRoute)
                 and route_context.unique_id == name
             ):
-                return route_context.url_path_for(route.name, **path_params)
+                return str(route_context.url_path_for(route.name, **path_params))
         raise NoMatchFound(name, path_params)
 
     return {{ app_info.name }}.url_path_for(name, **path_params)
@@ -279,7 +286,9 @@ def main(
     try:
         # Parse prefixes - if provided, must match number of apps
         prefixes: list[str | None] = (
-            list(prefix) if prefix else [None] * len(app_module)
+            list(prefix)
+            if prefix is not None and len(prefix) > 0
+            else [None] * len(app_module)
         )
 
         if len(prefixes) != len(app_module):
@@ -298,7 +307,7 @@ def main(
 
         # Post-generation formatting with Ruff
         ruff_path = shutil.which("ruff")
-        if ruff_path:
+        if ruff_path is not None:
             click.secho(f"Reformatting {output} with Ruff...", fg="green")
             subprocess.run(
                 [ruff_path, "format", str(output)], check=False, capture_output=True
