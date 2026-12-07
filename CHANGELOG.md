@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0](https://github.com/iloveitaly/generate-fastapi-typed-routes/compare/v0.5.0...v0.6.0) (2026-12-06)
+
+
+### Features
+
+* support strict ty type checking and PEP 561 ([2e37f62](https://github.com/iloveitaly/generate-fastapi-typed-routes/commit/2e37f6243e5cdfd2d1ec0e08b0feab17f6e2e522))
+
+
+### Bug Fixes
+
+* add py.typed, fix strict ty typing in generated routes, and replace pyright with ty ([2e37f62](https://github.com/iloveitaly/generate-fastapi-typed-routes/commit/2e37f6243e5cdfd2d1ec0e08b0feab17f6e2e522))
+
 ## [0.5.0](https://github.com/iloveitaly/generate-fastapi-typed-routes/compare/v0.4.1...v0.5.0) (2026-11-02)
 
 
